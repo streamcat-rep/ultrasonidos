@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cómo mide distancias el HC-SR04</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--card:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--out:#257de0;--back:#f47230;--pcb:#1757ac;--soft:#eef4fc}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--card:#191919;--ink:#efefef;--ink2:#a3a3a3;--grid:#303030;--axis:#555;--out:#338ced;--back:#e76624;--pcb:#1b64be;--soft:#16222f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16.5px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1000px;margin:auto;padding:36px 20px 70px}
+h1{font-size:32px;line-height:1.2;margin:0 0 10px}h2{font-size:23px;line-height:1.3;margin:56px 0 8px}h3{font-size:17px;margin:22px 0 4px}
+p,li{max-width:72ch}p{margin:0 0 12px}li{margin-bottom:7px}.s{color:var(--ink2);font-size:14px}
+.card{background:var(--card);border:1px solid var(--grid);border-radius:10px;padding:16px;margin:16px 0}
+canvas,svg{display:block;width:100%}svg text{fill:var(--ink2);font-size:13px}svg text.k{fill:var(--ink)}
+.ctl{display:flex;flex-wrap:wrap;gap:14px 30px;align-items:end;margin-bottom:12px}.ctl label{font-size:14.5px}.ctl input[type=range]{display:block;width:230px;margin-top:4px;accent-color:var(--out)}
+button{font:inherit;font-size:14.5px;padding:6px 13px;border:1px solid var(--axis);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-top:14px}.nums span{display:block;font-size:13.5px;color:var(--ink2);line-height:1.35}.nums b{font-size:22px}
+.f{font-size:21px;background:var(--soft);border-radius:8px;padding:12px 16px;margin:14px 0;overflow-x:auto}.f i{font-family:Georgia,serif}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--grid);vertical-align:top}th{font-size:13.5px;color:var(--ink2)}
+.scroll{overflow-x:auto}pre{background:var(--card);border:1px solid var(--grid);border-radius:10px;padding:16px;overflow-x:auto;font:14px/1.55 Consolas,monospace}
+.lg{display:inline-block;width:20px;height:3px;vertical-align:middle;margin-right:6px}a{color:inherit}
+</style>
+</head>
+<body><main>
+<h1>El HC-SR04 mide distancias cronometrando un eco</h1>
+<p>Emite un sonido tan agudo que no lo oímos, espera a que rebote y mide cuánto tarda en volver. Tu fórmula <strong>e = v · t</strong> es correcta, con un detalle clave: el sonido hace el camino <strong>dos veces</strong>, ida y vuelta.</p>
+<div class="f"><i>distancia</i> = <i>v</i><sub>sonido</sub> · <i>t</i><sub>eco</sub> / 2</div>
+
+<h2>1. Qué es el sonido</h2>
+<p>El aire está hecho de moléculas. Cuando algo vibra, las empuja, y ellas empujan a las siguientes. Así avanzan zonas de aire <strong>comprimido</strong> y zonas de aire <strong>enrarecido</strong>: eso es una onda de sonido.</p>
+<div class="card">
+  <div class="ctl"><button id="play1" type="button">Pausar</button></div>
+  <canvas id="air" height="230" role="img" aria-label="Partículas de aire que oscilan adelante y atrás mientras la onda de presión avanza hacia la derecha"></canvas>
+  <p class="s" style="margin:10px 0 0">Fíjate en las partículas naranjas: van y vienen, pero no viajan con la onda. Lo que avanza es la <strong>compresión</strong>. El movimiento está muy exagerado.</p>
+</div>
+<p>De aquí salen las tres magnitudes que necesitas:</p>
+<ul>
+<li><strong>Frecuencia (f):</strong> cuántas vibraciones hay por segundo, en hercios (Hz). El HC-SR04 usa 40 000 Hz, es decir, 40 kHz.</li>
+<li><strong>Longitud de onda (λ):</strong> la distancia entre dos compresiones seguidas.</li>
+<li><strong>Velocidad (v):</strong> lo rápido que avanza la compresión. En aire a 20 °C, unos 343 m/s.</li>
+</ul>
+<p>Es una onda <strong>mecánica</strong>: necesita materia. En el vacío, el sensor no funcionaría.</p>
+
+<h2>2. Su longitud de onda: 8,6 milímetros</h2>
+<p>La relación sale de tu misma fórmula v = e / t. En el tiempo de una vibración (1/f), la onda avanza justo una longitud de onda:</p>
+<div class="f"><i>λ</i> = <i>v</i> / <i>f</i> = 343 m/s ÷ 40 000 Hz = 0,0086 m = <strong>8,6 mm</strong></div>
+<p>Cada vibración dura 25 millonésimas de segundo (25 µs). Mueve la frecuencia y mira dónde cae la onda:</p>
+<div class="card">
+  <div class="ctl"><label>Frecuencia: <strong id="fv"></strong><input id="fr" type="range" min="1" max="7" step="any"></label><button id="f40" type="button">Volver a 40 kHz</button></div>
+  <div class="scroll"><svg id="spec" viewBox="0 0 960 300" style="min-width:720px" role="img" aria-label="Escala de longitudes de onda con el sonido en el aire y las ondas electromagnéticas"></svg></div>
+  <div class="nums" id="fn"></div>
+</div>
+<h3>El sonido no está en el espectro electromagnético</h3>
+<p>El gráfico pone ambos tipos de onda en la misma regla de tamaños, pero <strong>son cosas distintas</strong>. La luz, el wifi o los rayos X son ondas electromagnéticas: no necesitan materia y viajan a 300 000 km/s, casi 900 000 veces más rápido que el sonido.</p>
+<div class="card scroll"><table>
+<tr><th>Onda</th><th>Tipo</th><th>Frecuencia</th><th>Longitud de onda</th></tr>
+<tr><td>Voz o nota La (diapasón)</td><td>Sonido</td><td>440 Hz</td><td>78 cm</td></tr>
+<tr><td>Lo más agudo que oímos</td><td>Sonido</td><td>20 kHz</td><td>17 mm</td></tr>
+<tr><td><strong>HC-SR04</strong></td><td><strong>Sonido</strong></td><td><strong>40 kHz</strong></td><td><strong>8,6 mm</strong></td></tr>
+<tr><td>Ecografía médica (en el cuerpo)</td><td>Sonido</td><td>5 MHz</td><td>0,3 mm</td></tr>
+<tr><td>Radio a la misma frecuencia</td><td>Electromagnética</td><td>40 kHz</td><td>7,5 km</td></tr>
+<tr><td>Wifi</td><td>Electromagnética</td><td>2,4 GHz</td><td>12,5 cm</td></tr>
+<tr><td>Microonda del mismo tamaño</td><td>Electromagnética</td><td>35 GHz</td><td>8,6 mm</td></tr>
+<tr><td>Luz verde</td><td>Electromagnética</td><td>545 THz</td><td>0,00055 mm</td></tr>
+</table></div>
+<p>Con la <strong>misma frecuencia</strong>, la onda de radio mide kilómetros y la de sonido milímetros. La diferencia es solo la velocidad, porque λ = v / f.</p>
+<h3>Por qué 40 kHz</h3>
+<ul>
+<li><strong>No molesta:</strong> queda por encima de lo que oye una persona, aunque perros y gatos sí pueden oírlo.</li>
+<li><strong>Se dirige bien:</strong> una onda corta sale en forma de haz. Con sonido grave se esparciría en todas direcciones.</li>
+<li><strong>Llega lejos:</strong> a más frecuencia, el aire absorbe más el sonido. 40 kHz es un buen compromiso.</li>
+</ul>
+
+<h2>3. El viaje de ida y vuelta</h2>
+<p>El «ojo» marcado con <strong>T</strong> (transmisor) emite y el marcado con <strong>R</strong> (receptor) escucha. Cambia la distancia y la temperatura:</p>
+<div class="card">
+  <div class="ctl">
+    <label>Distancia real: <strong id="dv"></strong><input id="d" type="range" min="2" max="400" value="100"></label>
+    <label>Temperatura del aire: <strong id="tv"></strong><input id="T" type="range" min="-10" max="45" value="20"></label>
+    <button id="play2" type="button">Pausar</button>
+  </div>
+  <canvas id="echo" height="250" role="img" aria-label="Pulso que sale del transmisor, rebota en un obstáculo y vuelve al receptor"></canvas>
+  <p class="s" style="margin:6px 0"><span class="lg" style="background:var(--out)"></span>ida &nbsp; <span class="lg" style="background:var(--back)"></span>eco de vuelta &nbsp;·&nbsp; <span id="slow"></span></p>
+  <svg id="tim" viewBox="0 0 960 190" role="img" aria-label="Cronograma de las señales TRIG, ultrasonido y ECHO"></svg>
+  <div class="nums" id="en"></div>
+</div>
+<p id="calc"></p>
+
+<h2>4. Qué ocurre dentro del sensor</h2>
+<ol>
+<li><strong>Orden.</strong> Tu placa pone el pin TRIG a 5 V durante al menos 10 µs.</li>
+<li><strong>Emisión.</strong> El módulo aplica 8 pulsos eléctricos a 40 kHz al transmisor. Dentro hay una pieza <strong>piezoeléctrica</strong>, que se deforma con el voltaje. Vibra y empuja el aire.</li>
+<li><strong>Cronómetro.</strong> El pin ECHO sube a 5 V.</li>
+<li><strong>Rebote.</strong> Al chocar con un sólido, casi todo el sonido se refleja, porque el sólido es muchísimo más denso y rígido que el aire.</li>
+<li><strong>Recepción.</strong> El eco mueve otra pieza piezoeléctrica, que hace lo contrario: convierte la vibración en un voltaje minúsculo. El módulo lo amplifica y lo filtra en torno a 40 kHz.</li>
+<li><strong>Resultado.</strong> ECHO baja a 0 V. <strong>El tiempo que estuvo alto es el tiempo de ida y vuelta.</strong></li>
+</ol>
+<p>El sensor no te da centímetros: te da una duración. La división entre 2 y la multiplicación por la velocidad las hace tu programa.</p>
+<p>Los 8 pulsos duran 8 × 25 µs = 200 µs y ocupan en el aire 8 × 8,6 mm ≈ <strong>7 cm</strong>. Se envían varios para que el receptor, que tarda en empezar a vibrar, distinga el eco del ruido.</p>
+
+<h2>5. Cuándo se equivoca</h2>
+<div class="card scroll"><table>
+<tr><th>Causa</th><th>Qué pasa</th><th>Qué hacer</th></tr>
+<tr><td><strong>Temperatura</strong></td><td>El sonido va unos 0,6 m/s más rápido por cada grado. A 0 °C con la fórmula de 20 °C, 1 m real se lee como unos 1,04 m.</td><td>Medir la temperatura y corregir v</td></tr>
+<tr><td><strong>Pared inclinada</strong></td><td>El eco rebota hacia otro lado, como en un espejo, y no vuelve.</td><td>Poner el sensor de frente</td></tr>
+<tr><td><strong>Tela, espuma</strong></td><td>Absorben sonido y el eco llega débil.</td><td>Superficie dura o menos distancia</td></tr>
+<tr><td><strong>Objeto fino</strong></td><td>Si mide como la onda (8,6 mm) o menos, devuelve muy poco sonido.</td><td>Objetos más grandes</td></tr>
+<tr><td><strong>Menos de 2 cm</strong></td><td>El eco vuelve en 0,12 ms, cuando el sensor aún está emitiendo.</td><td>Separarlo al menos 2 cm</td></tr>
+<tr><td><strong>Más de 4 m</strong></td><td>El sonido se reparte y se absorbe hasta perderse en el ruido.</td><td>Otro sensor</td></tr>
+<tr><td><strong>Medir muy seguido</strong></td><td>Puede llegar el eco de la medida anterior.</td><td>Esperar unos 60 ms</td></tr>
+</table></div>
+
+<h2>6. Conexión y código</h2>
+<div class="card scroll"><table>
+<tr><th>Pin</th><th>Función</th><th>Arduino Uno</th></tr>
+<tr><td>VCC</td><td>Alimentación, 5 V y unos 15 mA</td><td>5V</td></tr>
+<tr><td>TRIG</td><td>Entrada: la orden de medir</td><td>9</td></tr>
+<tr><td>ECHO</td><td>Salida: el pulso cuya duración mides</td><td>10</td></tr>
+<tr><td>GND</td><td>Masa</td><td>GND</td></tr>
+</table></div>
+<p><strong>Cuidado con ESP32 y Raspberry Pi:</strong> ECHO da 5 V y sus pines son de 3,3 V. Pon un divisor: 1 kΩ entre ECHO y el pin, y 2 kΩ entre el pin y GND.</p>
+<pre><code>const int TRIG = 9, ECHO = 10;
+const float TEMP = 20.0;                      // °C del aire
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(TRIG, OUTPUT);
+  pinMode(ECHO, INPUT);
+}
+
+void loop() {
+  digitalWrite(TRIG, LOW);  delayMicroseconds(2);
+  digitalWrite(TRIG, HIGH); delayMicroseconds(10);   // la orden
+  digitalWrite(TRIG, LOW);
+
+  unsigned long t = pulseIn(ECHO, HIGH, 30000);      // µs de ida y vuelta
+  if (t == 0) {
+    Serial.println("Sin eco");
+  } else {
+    float v = 331.3 + 0.606 * TEMP;                  // m/s
+    float cm = v * t / 10000.0 / 2.0;                // m/s · µs -> cm, y mitad
+    Serial.println(cm);
+  }
+  delay(60);
+}</code></pre>
+<p>A 20 °C, la velocidad equivale a <strong>0,0343 cm por µs</strong>. De ahí viene el atajo que verás en muchos tutoriales: cm = µs / 58.</p>
+
+<h2>Fuentes</h2>
+<p class="s">Datos del sensor (5 V, 15 mA, 40 kHz, 10 µs, 2-400 cm, 15°): <a href="https://www-users.cs.york.ac.uk/~mjf/roach/Datasheets/HCSR04_Manual.pdf">manual del HC-SR04</a>, <a href="https://cse.unl.edu/~jfalkinburg/cse_courses/2019/236/HC-SR04.pdf">hoja de datos</a> y <a href="https://www.mouser.com/catalog/specsheets/Soldered_101202.pdf">guía de Soldered</a>, consultados en extractos. La espera de 60 ms es una recomendación habitual que no pude comprobar en ellos. El resto es física general; las velocidades se calculan con v = 331,3 · √(1 + T/273,15), para aire seco. Hay clones del módulo con circuitos y márgenes algo distintos.</p>
+</main>
+<script>
+const $=i=>document.getElementById(i),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const nf=(v,s=3)=>v.toLocaleString('es-ES',{maximumSignificantDigits:s}),fx=(v,d)=>v.toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
+const len=m=>m>=1000?nf(m/1000)+' km':m>=1?nf(m)+' m':m>=.01?nf(m*100)+' cm':m>=1e-3?nf(m*1000)+' mm':m>=1e-6?nf(m*1e6)+' µm':nf(m*1e9)+' nm';
+const hz=f=>f>=1e12?nf(f/1e12)+' THz':f>=1e9?nf(f/1e9)+' GHz':f>=1e6?nf(f/1e6)+' MHz':f>=1e3?nf(f/1e3)+' kHz':nf(f)+' Hz';
+const vs=T=>331.3*Math.sqrt(1+T/273.15);
+const S=(t,a,x)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const k in a)e.setAttribute(k,a[k]);if(x!=null)e.textContent=x;return e};
+function nums(id,rows){$(id).replaceChildren(...rows.map(([a,b])=>{const d=document.createElement('div'),s=document.createElement('span'),n=document.createElement('b');s.textContent=a;n.textContent=b;d.append(s,n);return d}))}
+function fit(c){const r=devicePixelRatio||1,w=c.clientWidth,h=+(c.dataset.h||(c.dataset.h=c.getAttribute('height')));if(c.width!=Math.round(w*r)||c.height!=Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r);c.style.height=h+'px'}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w+2,h+2);return[g,w,h]}
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let run1=!still,run2=!still,p1=.6,p2=still?.35:0;
+
+// 1. Aire
+let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const dots=Array.from({length:1500},()=>[rnd(),rnd()]),tagged=[[.3,.3],[.52,.6],[.74,.42]];
+function air(){
+  const[g,w]=fit($('air')),L=Math.min(220,w/2.6),k=2*Math.PI/L,A=L*.1,x0=26,H=130,ph=p1*2*Math.PI;
+  const pos=x=>x+A*Math.sin(k*x-ph);
+  g.fillStyle=css('--axis');g.fillRect(8+A*Math.sin(-ph),8,9,H);
+  g.fillStyle=css('--ink2');for(const[a,b]of dots){const x=x0+pos(a*(w-x0));if(x<w)g.fillRect(x,10+b*(H-6),2,2)}
+  g.fillStyle=css('--back');for(const[a,b]of tagged){const x=a*(w-x0);g.beginPath();g.arc(x0+pos(x),10+b*(H-6),5.5,0,7);g.fill();g.fillRect(x0+x-A,22+b*(H-6),2*A,1.5)}
+  g.strokeStyle=css('--grid');g.beginPath();g.moveTo(x0,185);g.lineTo(w,185);g.stroke();
+  g.strokeStyle=css('--out');g.lineWidth=2;g.beginPath();for(let x=0;x<=w-x0;x+=2){const y=185+24*Math.cos(k*x-ph);x?g.lineTo(x0+x,y):g.moveTo(x0+x,y)}g.stroke();
+  // compresión donde cos=-1
+  let c=(ph+Math.PI)/k;while(c>L)c-=L;const m=x0+c;
+  if(m+L<w){g.strokeStyle=g.fillStyle=css('--ink');g.lineWidth=1.3;g.beginPath();g.moveTo(m,150);g.lineTo(m+L,150);g.moveTo(m,145);g.lineTo(m,155);g.moveTo(m+L,145);g.lineTo(m+L,155);g.stroke();
+    g.font='14px system-ui';g.textAlign='center';g.fillStyle=css('--card');g.fillRect(m+L/2-14,141,28,18);g.fillStyle=css('--ink');g.fillText('λ',m+L/2,155)}
+  g.textAlign='left';g.font='13px system-ui';g.fillStyle=css('--ink2');g.fillText('Presión del aire: alta en las zonas densas, baja en las vacías',x0,226);
+}
+
+// 2. Espectro
+const lx=m=>30+(4.2-Math.log10(m))/(4.2+12)*900;
+function spectrum(){
+  const f=Math.pow(10,+$('fr').value),lam=343.2/f,s=$('spec');s.replaceChildren();$('fv').textContent=hz(f);
+  const band=(y,a,b,n,op,sub)=>{const x=Math.max(30,lx(a)),X=Math.min(930,lx(b));s.append(S('rect',{x:x+1,y,width:Math.max(3,X-x-2),height:46,rx:3,fill:'var(--axis)','fill-opacity':op}));if(n)s.append(S("text",{x:sub||X-x<70?(x+X)/2:x+12,y:y+(sub?20:28),"text-anchor":sub||X-x<70?"middle":"start",class:'k'},n));if(sub)s.append(S('text',{x:(x+X)/2,y:y+37,'text-anchor':'middle'},sub))};
+  s.append(S('text',{x:30,y:52,class:'k','font-weight':600},'Sonido en el aire'));
+  band(60,2e4,17.2,'Infrasonido',.3,'no se oye');band(60,17.2,.0172,'Audible',.6,'20 Hz a 20 kHz');band(60,.0172,3.4e-7,'Ultrasonido',.3,'más de 20 kHz');
+  s.append(S('text',{x:30,y:152,class:'k','font-weight':600},'Ondas electromagnéticas'));
+  band(160,2e4,1,'Radio',.3);band(160,1,1e-3,'Microondas',.6);band(160,1e-3,7e-7,'Infrarrojo',.3);band(160,7e-7,4e-7,'',1);band(160,4e-7,1e-8,'UV',.6);band(160,1e-8,1e-11,'Rayos X',.3);band(160,1e-11,1e-12,'γ',.6);
+  s.append(S('text',{x:lx(5.3e-7),y:222,'text-anchor':'middle',class:'k'},'Luz visible'));
+  s.append(S('line',{x1:30,x2:930,y1:240,y2:240,stroke:'var(--axis)'}));
+  for(const[m,n]of[[1e3,'1 km'],[1,'1 m'],[1e-3,'1 mm'],[1e-6,'1 µm'],[1e-9,'1 nm'],[1e-12,'1 pm']])s.append(S('line',{x1:lx(m),x2:lx(m),y1:240,y2:246,stroke:'var(--axis)'}),S('text',{x:lx(m),y:262,'text-anchor':'middle'},n));
+  s.append(S('text',{x:480,y:288,'text-anchor':'middle'},'Longitud de onda (cada marca es 1000 veces menor que la anterior)'));
+  const x=lx(lam),l40=Math.abs(f-4e4)<900;s.append(S('line',{x1:x,x2:x,y1:26,y2:240,stroke:'var(--back)','stroke-width':2.5}),S('text',{x,y:18,'text-anchor':'middle',class:'k','font-weight':600},(l40?'HC-SR04: ':'')+len(lam)));
+  nums('fn',[['Sonido a esta frecuencia',len(lam)],['¿Se oye?',f<20?'No, muy grave':f<=2e4?'Sí':'No, muy agudo'],['Onda de radio a la misma frecuencia',len(299792458/f)],['Onda electromagnética del mismo tamaño',hz(299792458/lam)]]);
+}
+const to40=()=>{$('fr').value=Math.log10(4e4);spectrum()};
+
+// 3. Eco
+function echo(){
+  const d=+$('d').value,[g,w]=fit($('echo')),cy=118,sx=74,far=w-50,ox=sx+60+(far-sx-60)*(d-2)/398;
+  const ty=cy-38,ry=cy+38;
+  g.fillStyle=css('--pcb');g.beginPath();g.roundRect(14,cy-82,34,164,5);g.fill();
+  for(const[y,n]of[[ty,'T'],[ry,'R']]){g.fillStyle=css('--axis');g.fillRect(48,y-25,sx-48,50);g.fillStyle="#fff";g.font="600 15px system-ui";g.textAlign='center';g.fillText(n,31,y+5)}
+  g.fillStyle=css('--ink2');g.fillRect(ox,20,12,196);
+  const dist=ox-sx,trav=p2*2*dist,burst=Math.min(46,dist*.5);
+  g.lineWidth=2.4;g.save();g.beginPath();g.rect(sx,0,ox-sx,220);g.clip();
+  for(let i=0;i<5;i++){const s=trav-i*burst/4;if(s<=0||s>2*dist)continue;
+    const fwd=s<=dist;g.strokeStyle=css(fwd?'--out':'--back');g.globalAlpha=(fwd?1:.8)*Math.max(.7,1-s/(4*dist))*(1-i*.1);g.beginPath();
+    if(fwd)g.arc(sx,ty,s,-.27,.27);else g.arc(ox+dist,ty,s,Math.PI-.3,Math.PI+.3);g.stroke()}
+  g.restore();g.globalAlpha=1;
+  g.strokeStyle=css('--axis');g.fillStyle=css('--ink');g.lineWidth=1;g.beginPath();g.moveTo(sx,232);g.lineTo(ox,232);g.moveTo(sx,227);g.lineTo(sx,237);g.moveTo(ox,227);g.lineTo(ox,237);g.stroke();
+  g.font='14px system-ui';g.textAlign=ox-sx<90?'left':'center';g.fillText(d+' cm',ox-sx<90?ox+18:(sx+ox)/2,ox-sx<90?237:225);
+  timing(d);
+}
+let timKey='',cur;
+function timing(d){
+  const T=+$('T').value,v=vs(T),t=2*d/100/v*1e6,s=$('tim'),key=d+'|'+T;
+  const span=Math.max(t*1.18,500),X=u=>110+u/span*830;
+  if(key!=timKey){timKey=key;s.replaceChildren();
+    const row=(y,n)=>s.append(S('text',{x:0,y:y-6,class:'k'},n));
+    row(40,'TRIG');row(90,'Ultrasonido');row(140,'ECHO');
+    s.append(S('path',{d:`M90,40H${X(0)-8}V16H${X(0)-2}V40H940`,fill:'none',stroke:'var(--ink2)','stroke-width':2}));
+    s.append(S('line',{x1:90,x2:940,y1:90,y2:90,stroke:'var(--axis)'}));
+    const bw=Math.max(5,200/span*830);
+    for(const[x,c]of[[X(0),'--out'],[X(t),'--back']]){let p='';const n=8;for(let i=0;i<n;i++)p+=`M${x+i*bw/n},90V68H${x+(i+.5)*bw/n}V90`;s.append(S('path',{d:p,fill:'none',stroke:`var(${c})`,'stroke-width':bw<30?1:2}))}
+    s.append(S('path',{d:`M90,140H${X(0)}V114H${X(t)}V140H940`,fill:'none',stroke:'var(--ink)','stroke-width':2}));
+    s.append(S('text',{x:(X(0)+X(t))/2,y:132,'text-anchor':'middle',class:'k'},'ECHO alto: '+(t<1000?fx(t,0)+' µs':fx(t/1000,2)+' ms')));
+    s.append(S('text',{x:110,y:180},'Esquema simplificado: TRIG no está a escala y el inicio exacto de ECHO varía según el módulo.'));
+    cur=S('line',{y1:10,y2:150,stroke:'var(--back)','stroke-width':1.5,'stroke-dasharray':'4 3'});s.append(cur);
+    const med=343.2*t/1e4/2;
+    $('dv').textContent=d+' cm';$('tv').textContent=T+' °C';
+    nums('en',[['Velocidad del sonido',fx(v,1)+' m/s'],['Tiempo de ida y vuelta',t<1000?fx(t,0)+' µs':fx(t/1000,2)+' ms'],['Si olvidas dividir entre 2',fx(2*d,0)+' cm'],['Si supones siempre 20 °C',fx(med,1)+' cm']]);
+    $('calc').innerHTML=`<strong>El cálculo paso a paso:</strong> el sonido recorre ${fx(v,1)} m/s × ${(t/1e6).toLocaleString('es-ES',{minimumFractionDigits:6,maximumFractionDigits:6})} s = ${fx(2*d/100,2)} m en total. La mitad es la distancia: <strong>${fx(d/100,2)} m</strong>.`;
+    $('slow').textContent=`a cámara lenta: el viaje real dura ${fx(t/1000,2)} ms y aquí 4 s, unas ${nf(4e6/t,2)} veces más lento`;
+  }
+  cur.setAttribute('x1',X(p2*t));cur.setAttribute('x2',X(p2*t));
+}
+let last=0;function loop(n){const dt=Math.min(.05,(n-last)/1000);last=n;if(run1)p1=(p1+dt*.45)%1;if(run2){p2+=dt/4;if(p2>1.12)p2=0}
+  const m=p2;p2=Math.min(1,p2);air();echo();p2=m;requestAnimationFrame(loop)}
+const btn=(b,get,set)=>{const t=()=>$(b).textContent=get()?'Pausar':'Reproducir';t();$(b).onclick=()=>{set();t()}};
+btn('play1',()=>run1,()=>run1=!run1);btn('play2',()=>run2,()=>run2=!run2);
+$('fr').oninput=spectrum;$('f40').onclick=to40;to40();requestAnimationFrame(loop);
+</script></body></html>
